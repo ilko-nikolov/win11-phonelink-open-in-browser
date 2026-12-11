@@ -1,0 +1,4 @@
+LIBRARY phonelink_toast_activator
+EXPORTS
+    DllCanUnloadNow @1
+    DllGetActivationFactory @2
