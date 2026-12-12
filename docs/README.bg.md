@@ -98,3 +98,8 @@ phonelink_browser_ctl.exe self-heal                                      # Пр�
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
 ```
+
+## Чести проблеми с липсващи Windows банери
+
+- Приложението се появява във feed-а на Phone Link, но не излиза Windows банер (често при Gmail и други Android канали): Windows Phone Link изисква Android приоритет `importance >= 4` (`IMPORTANCE_HIGH`). Включи "Banner" (Банер / плаващи известия) за съответната категория в Android Settings -> Apps -> [Приложение] -> Notifications -> [Категория].
+- Нотификациите от Reddit (`com.reddit.frontpage`) изобщо не стигат до Phone Link: Reddit слага `FLAG_GROUP_SUMMARY` на единичните нотификации и Link to Windows на телефона ги игнорира. Използвай допълнителния Morphe пакет [morphe-reddit-phonelink-patches](https://github.com/ilko-nikolov/morphe-reddit-phonelink-patches), който оправя флаговете на Reddit.

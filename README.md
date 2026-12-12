@@ -126,6 +126,11 @@ phonelink_browser_ctl.exe restart-service
 phonelink_browser_ctl.exe self-heal
 ```
 
+## Troubleshooting missing Windows banners
+
+- App appears in Phone Link's feed, but no Windows toast banner pops up (common with Gmail and some Android channels): Windows Phone Link requires Android notification importance `>= 4` (`IMPORTANCE_HIGH`). Open Android Settings -> Apps -> [App] -> Notifications -> [Category] and turn on "Banner" / "Pop on screen" (High importance).
+- Reddit (`com.reddit.frontpage`) notifications never arrive in Phone Link: Reddit sets `FLAG_GROUP_SUMMARY` on single notifications, so Android's Link to Windows drops them before sending. Use the companion Morphe patch bundle [morphe-reddit-phonelink-patches](https://github.com/ilko-nikolov/morphe-reddit-phonelink-patches) to fix Reddit's notification flags.
+
 ## Uninstall
 
 Run in an Administrator PowerShell terminal:
