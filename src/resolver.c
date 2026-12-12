@@ -228,7 +228,7 @@ static void BuildFallbackUrl(const WCHAR *tmpl, const WCHAR *queryText, WCHAR *o
             return;
         }
     }
-    _snwprintf(outUrl, outChars, L"https://www.bing.com/search?q=%ls", encoded);
+    _snwprintf(outUrl, outChars, L"https://www.google.com/search?q=%ls", encoded);
     outUrl[outChars - 1U] = L'\0';
 }
 
@@ -262,7 +262,7 @@ void Resolver_ResolveTargetUrl(
         return;
     }
 
-    // Best-effort DisplayName lookup (for logs, CLI display, and Bing fallback)
+    // Best-effort DisplayName lookup (for logs, CLI display, and fallback search)
     if (!Resolver_LookupDisplayNameFromWpnDb(cfg, fullPrimaryId, out->displayName, 256)) {
         DeriveFallbackNameFromPkg(out->packageName, out->displayName, 256);
     }
@@ -276,9 +276,9 @@ void Resolver_ResolveTargetUrl(
                 out->targetUrl[0] = L'\0';
                 return;
             }
-            if (_wcsicmp(target, L"bing") == 0 || _wcsicmp(target, L"fallback") == 0) {
+            if (_wcsicmp(target, L"fallback") == 0 || _wcsicmp(target, L"search") == 0) {
                 BuildFallbackUrl(cfg->fallbackUrlTemplate, out->displayName, out->targetUrl, MAX_PLB_URL);
-                out->outcome = RESOLVE_BING_FALLBACK;
+                out->outcome = RESOLVE_SEARCH_FALLBACK;
                 return;
             }
             // Validate URI scheme (only allow http://, https://, or microsoft-edge:)
@@ -292,17 +292,19 @@ void Resolver_ResolveTargetUrl(
             }
             // Treat unknown non-URL string as custom search query on fallback template
             BuildFallbackUrl(cfg->fallbackUrlTemplate, target, out->targetUrl, MAX_PLB_URL);
-            out->outcome = RESOLVE_BING_FALLBACK;
+            out->outcome = RESOLVE_SEARCH_FALLBACK;
             return;
         }
     }
 
-    // Unmapped Phone Link Android app -> Bing fallback search using DisplayName
+    // Unmapped Phone Link Android app -> Google fallback search using DisplayName
     BuildFallbackUrl(cfg->fallbackUrlTemplate, out->displayName, out->targetUrl, MAX_PLB_URL);
-    out->outcome = RESOLVE_BING_FALLBACK;
+    out->outcome = RESOLVE_SEARCH_FALLBACK;
 }
 
-bool Resolver_IsHttpsDefaultEdge(void) {
+bool Resolver_GetHttpsDefaultProgId(WCHAR *outProgId, size_t outChars) {
+    if (!outProgId || outChars == 0) return false;
+    outProgId[0] = L'\0';
     static const WCHAR *kPaths[] = {
         L"Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoiceLatest\\ProgId",
         L"Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice"
@@ -310,18 +312,25 @@ bool Resolver_IsHttpsDefaultEdge(void) {
     for (size_t i = 0; i < 2; i++) {
         HKEY hKey = NULL;
         if (RegOpenKeyExW(HKEY_CURRENT_USER, kPaths[i], 0, KEY_READ, &hKey) == ERROR_SUCCESS) {
-            WCHAR progId[128] = {0};
             DWORD type = 0;
-            DWORD sz = sizeof(progId);
-            LSTATUS st = RegQueryValueExW(hKey, L"ProgId", NULL, &type, (LPBYTE)progId, &sz);
+            DWORD sz = (DWORD)(outChars * sizeof(WCHAR));
+            LSTATUS st = RegQueryValueExW(hKey, L"ProgId", NULL, &type, (LPBYTE)outProgId, &sz);
             RegCloseKey(hKey);
-            if (st == ERROR_SUCCESS && type == REG_SZ) {
-                progId[127] = L'\0';
-                return (_wcsicmp(progId, L"MSEdgeHTM") == 0);
+            if (st == ERROR_SUCCESS && type == REG_SZ && outProgId[0]) {
+                outProgId[outChars - 1U] = L'\0';
+                return true;
             }
         }
     }
     return false;
+}
+
+bool Resolver_IsHttpsDefaultEdge(void) {
+    WCHAR progId[128] = {0};
+    if (!Resolver_GetHttpsDefaultProgId(progId, 128)) {
+        return false;
+    }
+    return (_wcsicmp(progId, L"MSEdgeHTM") == 0);
 }
 
 bool Resolver_GetEdgeExePath(WCHAR *outPath, size_t outChars) {

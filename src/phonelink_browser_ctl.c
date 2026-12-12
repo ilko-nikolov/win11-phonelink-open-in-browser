@@ -455,7 +455,7 @@ static bool VerifyWinRtSelfActivation(HRESULT *outHr) {
 static const WCHAR *OutcomeLabel(ResolveOutcome o) {
     switch (o) {
         case RESOLVE_MAPPED_URL:    return L"MAPPED";
-        case RESOLVE_BING_FALLBACK: return L"FALLBACK";
+        case RESOLVE_SEARCH_FALLBACK: return L"FALLBACK";
         default:                    return L"PASSTHROUGH";
     }
 }
@@ -476,9 +476,10 @@ static int CmdStatus(const PlbConfig *cfg) {
     HRESULT actHr = E_FAIL;
     bool actOk = VerifyWinRtSelfActivation(&actHr);
 
-    bool edgeDefault = Resolver_IsHttpsDefaultEdge();
+    WCHAR httpsProgId[128] = {0};
+    bool hasProgId = Resolver_GetHttpsDefaultProgId(httpsProgId, 128);
     WCHAR edgeExe[MAX_PLB_PATH] = {0};
-    bool hasEdge = Resolver_GetEdgeExePath(edgeExe, MAX_PLB_PATH);
+    bool hasEdge = (cfg->browserMode == BROWSER_MODE_EDGE) ? Resolver_GetEdgeExePath(edgeExe, MAX_PLB_PATH) : false;
 
     wprintf(L"=== Win11 Phone Link Browser Redirect Status ===\n");
     wprintf(L"ActivationPlugin    : %ls", hasPlugin ? L"REGISTERED" : L"MISSING");
@@ -509,10 +510,12 @@ static int CmdStatus(const PlbConfig *cfg) {
     }
 
     wprintf(L"Enabled             : %ls\n", cfg->enabled ? L"YES" : L"NO");
-    wprintf(L"Browser Mode        : %ls (https default is MSEdgeHTM: %ls)\n",
+    wprintf(L"Browser Mode        : %ls (Windows https handler: %ls)\n",
             (cfg->browserMode == BROWSER_MODE_EDGE) ? L"edge" : L"default",
-            edgeDefault ? L"YES" : L"NO");
-    wprintf(L"Edge Executable     : %ls\n", hasEdge ? edgeExe : L"<not found>");
+            hasProgId ? httpsProgId : L"<unknown>");
+    if (cfg->browserMode == BROWSER_MODE_EDGE) {
+        wprintf(L"Edge Executable     : %ls\n", hasEdge ? edgeExe : L"<not found>");
+    }
     wprintf(L"Group Header Clicks : %ls\n", cfg->interceptGroupClicks ? L"REDIRECT" : L"PASSTHROUGH");
     wprintf(L"Fallback Template   : %ls\n", cfg->fallbackUrlTemplate);
     wprintf(L"Default Mappings    : %ls (%ls)\n",
@@ -568,7 +571,7 @@ static void OnListApp(const WCHAR *primaryId, const WCHAR *displayName, void *ct
     ListAppsCtx *ctx = (ListAppsCtx *)ctxPtr;
     ResolveResult res;
     Resolver_ResolveTargetUrl(ctx->cfg, primaryId, false, &res);
-    if (ctx->onlyUnmapped && res.outcome != RESOLVE_BING_FALLBACK) {
+    if (ctx->onlyUnmapped && res.outcome != RESOLVE_SEARCH_FALLBACK) {
         return;
     }
     if (ctx->asJson) {

@@ -6,7 +6,7 @@
 typedef enum ResolveOutcome {
     RESOLVE_PASSTHROUGH = 0, // Not a Phone Link mobile app notification, or explicitly opted out
     RESOLVE_MAPPED_URL  = 1, // Matched an explicit mapping entry
-    RESOLVE_BING_FALLBACK = 2 // Unmapped app (or mapped to "bing") -> fallback search URL
+    RESOLVE_SEARCH_FALLBACK = 2 // Unmapped app (or mapped to "fallback"/"search") -> search URL
 } ResolveOutcome;
 
 typedef struct ResolveResult {
@@ -36,6 +36,9 @@ void Resolver_ResolveTargetUrl(
 // Enumerates all YourPhoneNotifications_* handlers from wpndatabase.db.
 typedef void (*PFN_AppEnumCallback)(const WCHAR *primaryId, const WCHAR *displayName, void *ctx);
 bool Resolver_EnumWpnPhoneLinkApps(const PlbConfig *cfg, PFN_AppEnumCallback cb, void *ctx);
+
+// Reads the current user's default https browser ProgId (e.g. ChromeHTML, FirefoxURL-..., MSEdgeHTM).
+bool Resolver_GetHttpsDefaultProgId(WCHAR *outProgId, size_t outChars);
 
 // Returns true if the current user's https URL association is MSEdgeHTM.
 bool Resolver_IsHttpsDefaultEdge(void);

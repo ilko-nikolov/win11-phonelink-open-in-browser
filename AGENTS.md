@@ -4,7 +4,7 @@ This document defines the architecture, reverse-engineered Windows 11 notificati
 
 ## Project goal and design constraints
 
-Redirect clicks on Microsoft Phone Link mobile app toast notifications (`Microsoft.YourPhone_8wekyb3d8bbwe!YourPhoneNotifications_*`) to configured websites or a Bing fallback search in Microsoft Edge (`MSEdgeHTM`), while keeping SMS (`YourPhoneMessages*`), calls (`YourPhoneCalling`), inline quick-reply/background actions, and all other Windows notifications untouched:
+Redirect clicks on Microsoft Phone Link mobile app toast notifications (`Microsoft.YourPhone_8wekyb3d8bbwe!YourPhoneNotifications_*`) to configured websites or a Google fallback search (`https://www.google.com/search?q={query}`) in the user's Windows default browser (with optional explicit Microsoft Edge mode), while keeping SMS (`YourPhoneMessages*`), calls (`YourPhoneCalling`), inline quick-reply/background actions, and all other Windows notifications untouched:
 1. No persistent external daemon `.exe`, tray icon, background script, or `ServiceDll` proxy. Runtime code executes in-process inside Windows' existing `WpnUserService_<LUID>` (`svchost.exe -k UnistackSvcGroup`) via Windows' built-in WinRT `PushNotifications\ActivationPlugins` architecture.
 2. Never modify files in `C:\Windows\System32` or `C:\Program Files\WindowsApps` on disk (`sfc /scannow`, Windows Update, and Microsoft Store update safe).
 3. Zero code patching, zero IAT hooks, and zero RWX allocations. Must stay 100% compatible with ACG (`DynamicCodePolicy`), CFG (`ControlFlowGuard`), and CET (`UserShadowStack`).
@@ -42,14 +42,15 @@ Verified directly against `WpnUserService.dll`, `wpncore.dll`, `NotificationCont
   - SMS (`YourPhoneMessages*`), calls (`YourPhoneCalling`), setup (`YourPhoneSetup`), and device status (`YourPhoneDeviceStatus`) do not match the `YourPhoneNotifications_` prefix.
   - Inline notification actions (Quick Reply, Mute, Context Menu, AppProxy) use `activationType = "background"` (`NotificationsToastActivationBackgroundHandler`), dismiss/snooze use `activationType = "system"`, and protocol-type inline action buttons include `notificationInlineActionIndex=` in `arguments` (all passed through via `E_NOTIMPL`).
   - Notification body clicks use `activationType = "protocol"` with `launch = "ms-phone:phonenotifications?deviceid=...&notificationId=...&packagename=...&toastId=..."` (verified in `PhoneExperienceHost.dll` at `0x1a5b19a..0x1a5b3b2`).
-- Why Option B (`PhoneExperienceHost.dll` / `YourPhone.Exp.WinRT.dll`) was rejected:
-  - `PhoneExperienceHost.dll` is a 124 MB NativeAOT Store binary (`UserShadowStack = 0x1`, `ImageLoadPolicy = 0x3`) updated frequently by Microsoft Store; runtime RAM patching would require a separate background watcher/injector process, violating core constraints.
+- Why Option B (`PhoneExperienceHost.dll` / `YourPhone.Exp.WinRT.dll`) was rejected (and why clicks inside the Phone Link app window are intentionally out of scope):
+  - `PhoneExperienceHost.dll` is a 124 MB NativeAOT Store binary (`DynamicCodePolicy = 0x1`, `UserShadowStack = 0x1`, `ImageLoadPolicy = 0x3`) updated frequently by Microsoft Store.
+  - Clicking a notification inside the Phone Link UI routes `ms-phone:remoting?notificationId=...` entirely in-process (`0x1ad125e -> 0x05fbd10 -> 0x062a300`, `NotificationNavigationApplicationService` -> `TryActivate` / `TryOpen`) without touching `WpnUserService` or external shell protocol activation. Intercepting it would require runtime RAM hooking/injection or a background watcher process, violating core constraints.
 
 ## Repository layout
 
 - `default_mappings.json`: External shared catalog of popular global Android package-to-URL mappings (installed next to the DLL/EXE in `%ProgramFiles%\Win11PhoneLinkBrowser\default_mappings.json`, never hardcoded in C).
 - `src/config.h`, `src/config.c`: Compile-time defaults (`#ifndef` macros overridable via `build.ps1`), dynamic heap-allocated mapping list (`Config_Free`), external `default_mappings.json` loader (resolved relative to the current module path), dynamic `%LOCALAPPDATA%` resolution, pure C11 UTF-8 JSON parser for `%LOCALAPPDATA%\Win11PhoneLinkBrowser\mappings.json`, `HKCU\Software\Win11PhoneLinkBrowser` override loader, and 64 KiB rotating UTF-8 logger (`service.log`).
-- `src/resolver.h`, `src/resolver.c`: Phone Link AUMID prefix matcher, read-only `wpndatabase.db` `DisplayName` query via dynamically loaded `C:\Windows\System32\winsqlite3.dll`, RFC 3986 URL encoder, fallback template substitution, and `MSEdgeHTM` / `msedge.exe` detection.
+- `src/resolver.h`, `src/resolver.c`: Phone Link AUMID prefix matcher, read-only `wpndatabase.db` `DisplayName` query via dynamically loaded `C:\Windows\System32\winsqlite3.dll`, RFC 3986 URL encoder, Google fallback template substitution (`RESOLVE_SEARCH_FALLBACK`), and default `https` ProgId / optional `MSEdgeHTM` detection.
 - `src/winrt_defs.h`: Pure C ABI definitions for `HSTRING`, `IInspectable`, `IActivationFactory`, `IWpnToastActivator`, `IMap<HSTRING, IInspectable*>`, `IPropertyValue`, and dynamic `combase.dll` WinRT function pointers.
 - `src/toast_activator.c`, `src/phonelink_toast_activator.def`: WinRT in-process server DLL exporting `DllCanUnloadNow` and `DllGetActivationFactory`, implementing `IActivationFactory`, `IWpnToastActivator`, `IAgileObject`, and aggregated `IMarshal` (via `CoCreateFreeThreadedMarshaler`). Delegates launches to `Windows.Internal.Notifications.ToastActivator_Protocol` (with direct `msedge.exe` / `ShellExecuteExW` fallbacks).
 - `src/phonelink_browser_ctl.c`: Management CLI (`status`, `list-apps [--unmapped] [--json]`, `resolve`, `test-activate`, `set-map`, `del-map`, `init-config`, `restart-service`, `self-heal`, `unregister`).
@@ -75,5 +76,5 @@ Verified directly against `WpnUserService.dll`, `wpncore.dll`, `NotificationCont
 4. Verify live service load: trigger a silent WinRT toast and confirm `phonelink_browser_ctl.exe status` reports `Plugin Loaded InSvc : YES (phonelink_toast_activator.dll)` inside `WpnUserService_<LUID>`.
 5. Functional verification:
    - Verify `YourPhoneMessages*`, `YourPhoneCalling`, `App`, `background`, and `system` return `E_NOTIMPL` (`0x80004001`).
-   - Verify `test-activate app.morphe.android.youtube --via-switch` returns `S_OK` (`0x00000000`), launches `https://www.youtube.com` in Edge via `toast_protocol`, and logs to `%LOCALAPPDATA%\Win11PhoneLinkBrowser\service.log`.
+   - Verify `test-activate app.morphe.android.youtube --via-switch` returns `S_OK` (`0x00000000`), launches `https://www.youtube.com` in the Windows default browser via `toast_protocol`, and logs to `%LOCALAPPDATA%\Win11PhoneLinkBrowser\service.log`.
    - Verify `uninstall.ps1` cleanly removes both registry subkeys, the scheduled task, and `%ProgramFiles%\Win11PhoneLinkBrowser`, keeping `NT SERVICE\TrustedInstaller` as parent key owner.

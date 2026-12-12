@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
-    [ValidateSet("edge", "default")]
-    [string]$BrowserMode = "edge",
+    [ValidateSet("default", "edge")]
+    [string]$BrowserMode = "default",
     [switch]$DisableGroupClicks,
     [string]$FallbackUrlTemplate = "",
     [int]$Priority = -1,
@@ -41,7 +41,7 @@ $zig = Resolve-ZigPath
 New-Item -ItemType Directory -Path $DistDir -Force | Out-Null
 
 $defines = @()
-if ($BrowserMode -eq "default") { $defines += "-DDEFAULT_BROWSER_MODE=0" }
+if ($BrowserMode -eq "edge")    { $defines += "-DDEFAULT_BROWSER_MODE=1" }
 if ($DisableGroupClicks)        { $defines += "-DDEFAULT_INTERCEPT_GROUP_CLICKS=0" }
 if ($FallbackUrlTemplate)       { $defines += "-DDEFAULT_FALLBACK_URL_TEMPLATE=L`"$FallbackUrlTemplate`"" }
 if ($Priority -gt 1)            { $defines += "-DDEFAULT_PLUGIN_PRIORITY=$($Priority)U" }

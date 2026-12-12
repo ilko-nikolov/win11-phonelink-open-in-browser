@@ -19,11 +19,11 @@
 #endif
 
 // Browser launch mode:
-//   0 (BROWSER_MODE_DEFAULT) : Launch https:// via Windows ToastActivator_Protocol (default browser)
-//   1 (BROWSER_MODE_EDGE)    : Prefer Microsoft Edge (MSEdgeHTM); uses native ToastActivator_Protocol
+//   0 (BROWSER_MODE_DEFAULT) : Launch https:// in the user's Windows default browser via ToastActivator_Protocol
+//   1 (BROWSER_MODE_EDGE)    : Force Microsoft Edge (MSEdgeHTM); uses native ToastActivator_Protocol
 //                              when https UserChoice is already MSEdgeHTM, otherwise launches msedge.exe.
 #ifndef DEFAULT_BROWSER_MODE
-#define DEFAULT_BROWSER_MODE 1
+#define DEFAULT_BROWSER_MODE 0
 #endif
 
 // Also redirect clicks on the app group header in Action Center (IsGroupActivation=true)
@@ -33,7 +33,7 @@
 
 // Fallback search URL template for unmapped Android apps. "{query}" is replaced with URL-encoded DisplayName.
 #ifndef DEFAULT_FALLBACK_URL_TEMPLATE
-#define DEFAULT_FALLBACK_URL_TEMPLATE L"https://www.bing.com/search?q={query}"
+#define DEFAULT_FALLBACK_URL_TEMPLATE L"https://www.google.com/search?q={query}"
 #endif
 
 // Subfolder under %LOCALAPPDATA% for mappings.json and service.log
@@ -80,7 +80,7 @@
 
 typedef struct MappingEntry {
     WCHAR packageName[MAX_PLB_PKG];
-    WCHAR targetUrl[MAX_PLB_URL]; // "https://...", "fallback"/"bing", or "passthrough" / ""
+    WCHAR targetUrl[MAX_PLB_URL]; // "https://...", "fallback"/"search", or "passthrough" / ""
 } MappingEntry;
 
 typedef struct PlbConfig {
